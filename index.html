@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide Car Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+/* Layout: one comic panel (the hospital floor) is the stage, a control console sits beside it, the run log lies underneath. */
+:root{
+  --bg:#FFF9EE; --panel:#FFFFFF; --ink:#1B2559; --muted:#5A6592; --primary:#2B59C3; --on-primary:#FFFFFF;
+  --pop:#FFC93C; --on-pop:#1B2559; --ok:#17794B; --warn:#8A5200; --bad:#C2311F; --soft:#EEF2FB; --rule:#1B2559;
+  --floor:#F4EEDF; --tile:#E4DCC6; --tape:#141414; --scene-ink:#1B2559; --car:#2B59C3; --burst:#FFC93C;
+  --danger:#E0452F; --chair:#8C6A45; --box:#C9A36B; --scene-white:#FFFFFF;
+  --display:'Baloo 2','Noto Sans TC',system-ui,sans-serif;
+  --body:'Noto Sans TC',system-ui,-apple-system,'PingFang HK','Microsoft JhengHei',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F1530; --panel:#182048; --ink:#F4F1E8; --muted:#AAB3D8; --primary:#86A6FF; --on-primary:#0F1530;
+    --pop:#FFC93C; --on-pop:#1B2559; --ok:#62D6A0; --warn:#FFC46B; --bad:#FF8B7A; --soft:#222C5C; --rule:#F4F1E8;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F1530; --panel:#182048; --ink:#F4F1E8; --muted:#AAB3D8; --primary:#86A6FF; --on-primary:#0F1530;
+  --pop:#FFC93C; --on-pop:#1B2559; --ok:#62D6A0; --warn:#FFC46B; --bad:#FF8B7A; --soft:#222C5C; --rule:#F4F1E8;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:18px 32px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));
+  display:flex;flex-direction:column;gap:16px}
+header.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;text-wrap:balance}
+h1 span{display:block;font-family:var(--body);font-weight:700;font-size:.5em;color:var(--muted);margin-top:4px}
+.mission{margin:0;max-width:62ch;color:var(--muted)}
+.tabs{display:flex;gap:8px}
+.tab{font-family:var(--display);font-weight:800;font-size:16px;padding:9px 16px;border-radius:999px;border:2px solid var(--rule);
+  background:var(--panel);color:var(--ink);cursor:pointer;min-height:44px}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,.tab:focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}}
+.scene{position:relative;background:var(--floor);border:3px solid var(--rule);border-radius:16px;overflow:hidden;
+  box-shadow:6px 6px 0 var(--rule);min-width:0}
+.scene svg{display:block;width:100%;height:auto}
+.ribbon{position:absolute;left:10px;top:10px;background:var(--scene-ink);color:var(--scene-white);font-family:var(--display);
+  font-weight:800;font-size:14px;padding:4px 12px;border-radius:999px;font-variant-numeric:tabular-nums}
+.chooser{position:absolute;left:0;right:0;bottom:0;padding:10px;display:flex;flex-direction:column;gap:8px;align-items:center;
+  background:linear-gradient(to top, rgba(27,37,89,.92), rgba(27,37,89,.75));color:#FFFFFF}
+.chooser p{margin:0;font-family:var(--display);font-weight:800;font-size:17px;text-align:center}
+.chooser .dirs{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.dir{font-family:var(--display);font-weight:800;font-size:18px;min-width:108px;min-height:52px;padding:6px 14px;border-radius:12px;
+  border:3px solid #1B2559;background:#FFC93C;color:#1B2559;cursor:pointer;box-shadow:3px 3px 0 #1B2559}
+.dir:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #1B2559}
+
+.console{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:2px solid var(--rule);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.label{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.big{font-family:var(--display);font-weight:800;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:18px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--primary);height:32px}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font-family:var(--display);font-weight:800;font-size:17px;min-height:48px;padding:8px 16px;border-radius:12px;
+  border:2px solid var(--rule);cursor:pointer;flex:1 1 auto}
+.btn.go{background:var(--primary);color:var(--on-primary)}
+.btn.plain{background:var(--panel);color:var(--ink)}
+.btn.act{background:var(--pop);color:var(--on-pop)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:flex;border:2px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--panel);color:var(--ink);font-family:var(--display);font-weight:800;font-size:15px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.readout{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-variant-numeric:tabular-nums}
+.readout dt{color:var(--muted)} .readout dd{margin:0;font-weight:700;text-align:right}
+.msg{border-left:6px solid var(--primary);background:var(--soft)}
+.msg.bad{border-left-color:var(--bad)} .msg.ok{border-left-color:var(--ok)} .msg.warn{border-left-color:var(--pop)}
+.msg h2{margin:0;font-family:var(--display);font-weight:800;font-size:19px;line-height:1.2}
+.msg p{margin:0}
+.msg .zh{color:var(--muted)}
+
+.log{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid color-mix(in srgb, var(--rule) 25%, transparent)}
+th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700}
+td.num,th.num{text-align:right}
+.chip{display:inline-block;font-weight:700;font-size:13px;padding:2px 10px;border-radius:999px;border:2px solid currentColor;margin:1px 4px 1px 0;white-space:nowrap}
+.chip.ok{color:var(--ok)} .chip.bad{color:var(--bad)} .chip.warn{color:var(--warn)}
+.empty{color:var(--muted);padding:6px 0}
+.note{color:var(--muted);font-size:13px;max-width:90ch;margin:0}
+h3{font-family:var(--display);font-weight:800;font-size:20px;margin:0}
+
+/* quiz */
+.quiz{max-width:760px;display:flex;flex-direction:column;gap:14px}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.qtext{font-size:19px;font-weight:700;margin:0;text-wrap:balance}
+.qzh{margin:0;color:var(--muted);font-size:16px}
+.opts{display:grid;gap:10px}
+.opt{text-align:left;font-family:var(--body);font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--rule);
+  background:var(--panel);color:var(--ink);cursor:pointer;min-height:52px}
+.opt span{display:block;color:var(--muted);font-size:14px}
+.opt.right{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
+.opt.wrong{border-color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}
+.opt:disabled{cursor:default}
+.dots{display:flex;gap:6px}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--rule);display:block}
+.dots i.r{background:var(--ok)} .dots i.w{background:var(--bad)} .dots i.cur{background:var(--pop)}
+
+/* comic bursts inside the svg */
+.burst{transform-box:fill-box;transform-origin:center;animation:wob .28s ease-in-out infinite alternate}
+@keyframes wob{from{transform:rotate(-5deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
+@media (prefers-reduced-motion: reduce){.burst{animation:none}}
+.svgtxt{font-family:'Noto Sans TC',system-ui,sans-serif;font-weight:900}
+.svglab{font-family:'Baloo 2','Noto Sans TC',system-ui,sans-serif;font-weight:800}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Guide Car Simulator<span>導盲車模擬器</span></h1>
+      <p class="mission">Take the patient from Reception to Room A. You choose the turns and the stop distance. <span lang="zh-HK">帶病人由接待處去 A 房。你決定轉邊面，同埋架車喺障礙物前幾遠停低。</span></p>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-sim" aria-selected="true" aria-controls="view-sim">Drive and test 駕駛測試</button>
+      <button class="tab" role="tab" id="tab-quiz" aria-selected="false" aria-controls="view-quiz">Scenario questions 情境題</button>
+    </div>
+  </header>
+
+  <section id="view-sim" role="tabpanel" aria-labelledby="tab-sim" style="display:flex;flex-direction:column;gap:16px">
+    <div class="stage">
+      <div class="scene">
+        <svg id="svg" viewBox="0 0 310 196" role="img" aria-label="Top view of a hospital floor with a black line from Reception to Room A">
+          <defs>
+            <pattern id="tiles" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M20 0H0V20" fill="none" stroke="var(--tile)" stroke-width=".5"/>
+            </pattern>
+          </defs>
+          <rect width="310" height="196" fill="var(--floor)"/>
+          <rect width="310" height="196" fill="url(#tiles)"/>
+          <!-- beds and desk (decoration, far from the line) -->
+          <g fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".8">
+            <rect x="112" y="84" width="24" height="36" rx="3"/><rect x="115" y="87" width="18" height="8" rx="2" fill="var(--tile)"/>
+            <rect x="204" y="98" width="70" height="24" rx="3"/>
+            <rect x="22" y="100" width="40" height="22" rx="3"/>
+          </g>
+          <text x="239" y="112" text-anchor="middle" font-size="5.5" class="svglab" fill="var(--scene-ink)">Nurse station 護士站</text>
+          <text x="42" y="113" text-anchor="middle" font-size="5" class="svglab" fill="var(--scene-ink)">Waiting 等候區</text>
+          <!-- the black line -->
+          <path d="M80 150H290M160 186V16M40 60H285" fill="none" stroke="var(--tape)" stroke-width="2.6" stroke-linecap="round"/>
+          <!-- room signs -->
+          <g id="signs"></g>
+          <!-- obstacles -->
+          <g id="chairs"></g>
+          <g id="boxG" style="cursor:pointer">
+            <rect x="216" y="54" width="12" height="12" rx="1.2" fill="var(--box)" stroke="var(--scene-ink)" stroke-width=".9"/>
+            <path d="M216 60H228M222 54V66" stroke="var(--scene-ink)" stroke-width=".6"/>
+            <text x="222" y="50" text-anchor="middle" font-size="5" class="svglab" fill="var(--scene-ink)">box 箱</text>
+          </g>
+          <g id="walkerG">
+            <ellipse rx="3.4" ry="6" fill="var(--danger)" stroke="var(--scene-ink)" stroke-width=".8"/>
+            <circle r="3" fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".8"/>
+            <rect x="-6.5" y="-1.5" width="2.6" height="3.6" rx=".5" fill="var(--scene-ink)"/>
+          </g>
+          <!-- patient -->
+          <g id="userG">
+            <path d="M3 8L20 13" stroke="var(--scene-white)" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M3 8L20 13" stroke="var(--scene-ink)" stroke-width=".5" stroke-dasharray="3 3" stroke-linecap="round"/>
+            <ellipse rx="4.2" ry="9" fill="#5E7BD6" stroke="var(--scene-ink)" stroke-width=".9"/>
+            <circle r="4" fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".9"/>
+            <rect id="bandL" x="-1.6" y="-11.6" width="3.2" height="2.6" rx=".6" fill="var(--scene-ink)"/>
+            <rect id="bandR" x="-1.6" y="9" width="3.2" height="2.6" rx=".6" fill="var(--scene-ink)"/>
+          </g>
+          <!-- car -->
+          <g id="carG">
+            <path id="cone" fill="var(--burst)" fill-opacity=".38" stroke="var(--scene-ink)" stroke-width=".5" stroke-dasharray="1.5 1.5"/>
+            <rect x="-9" y="-9.2" width="6" height="2.6" rx="1" fill="var(--tape)"/><rect x="3" y="-9.2" width="6" height="2.6" rx="1" fill="var(--tape)"/>
+            <rect x="-9" y="6.6" width="6" height="2.6" rx="1" fill="var(--tape)"/><rect x="3" y="6.6" width="6" height="2.6" rx="1" fill="var(--tape)"/>
+            <rect x="-10" y="-7" width="20" height="14" rx="3" fill="var(--car)" stroke="var(--scene-ink)" stroke-width="1"/>
+            <rect x="-8.2" y="-2.4" width="4" height="4.8" rx=".8" fill="var(--scene-ink)"/>
+            <circle cx="8.4" cy="-2.6" r="1.7" fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".6"/>
+            <circle cx="8.4" cy="2.6" r="1.7" fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".6"/>
+          </g>
+          <!-- comic bursts -->
+          <g id="beepB" hidden><g class="burst">
+            <polygon id="beepPoly" fill="var(--burst)" stroke="var(--scene-ink)" stroke-width="1"/>
+            <text text-anchor="middle" class="svgtxt" fill="var(--scene-ink)"><tspan id="beepEn" x="0" y="-1.2" font-size="7.2">BEEP!</tspan><tspan id="beepTxt" x="0" y="7.2" font-size="7.6" lang="zh-HK">嗶嗶!</tspan></text>
+          </g></g>
+          <g id="buzzB" hidden><g class="burst">
+            <polygon id="buzzPoly" fill="var(--scene-white)" stroke="var(--scene-ink)" stroke-width=".9"/>
+            <text text-anchor="middle" class="svgtxt" fill="var(--scene-ink)"><tspan id="buzzEn" x="0" y="-.8" font-size="5">BUZZ</tspan><tspan id="buzzTxt" x="0" y="5.6" font-size="5.8" lang="zh-HK">震震</tspan></text>
+          </g></g>
+          <g id="bumpB" hidden><g class="burst">
+            <polygon id="bumpPoly" fill="var(--danger)" stroke="var(--scene-ink)" stroke-width="1"/>
+            <text text-anchor="middle" class="svgtxt" fill="var(--scene-white)"><tspan x="0" y="-1" font-size="7.4">BUMP!</tspan><tspan x="0" y="7.6" font-size="8.4" lang="zh-HK">撞!</tspan></text>
+          </g></g>
+        </svg>
+        <div class="ribbon" id="ribbon">OBSTACLE_CM = 10</div>
+        <div class="chooser" id="chooser" hidden>
+          <p id="chooserQ">Junction: which way should the car go? 路口：架車應該行邊面？</p>
+          <div class="dirs">
+            <button class="dir" id="dirL" type="button">← Left 左</button>
+            <button class="dir" id="dirF" type="button">↑ Forward 前</button>
+            <button class="dir" id="dirR" type="button">Right 右 →</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="console">
+        <div class="card">
+          <label class="label" for="thr">Stop distance 停車距離 · OBSTACLE_CM</label>
+          <div class="big"><span id="thrVal">10</span> <small>cm</small></div>
+          <input type="range" id="thr" min="5" max="40" step="1" value="10">
+          <div class="ticks"><span>5</span><span>10</span><span>20</span><span>30</span><span>40</span></div>
+          <div class="row">
+            <button class="btn go" id="start" type="button">Start 開始</button>
+            <button class="btn plain" id="reset" type="button">Reset 重設</button>
+          </div>
+          <div class="seg" role="group" aria-label="Speed 速度">
+            <button type="button" data-speed="1" aria-pressed="false">×1</button>
+            <button type="button" data-speed="2" aria-pressed="true">×2</button>
+            <button type="button" data-speed="4" aria-pressed="false">×4</button>
+          </div>
+        </div>
+        <div class="card msg" id="msg">
+          <h2 id="msgH">Ready 準備</h2>
+          <p id="msgEn">Set the stop distance, then press Start. The car follows the black line at 13 cm/s.</p>
+          <p class="zh" id="msgZh">設定停車距離，然後撳「開始」。架車會以每秒 13 cm 沿黑線行。</p>
+          <button class="btn act" id="act" type="button" hidden>Continue 繼續</button>
+        </div>
+        <div class="card">
+          <dl class="readout">
+            <dt>Front sensor 前方感應器</dt><dd id="rdSensor">clear</dd>
+            <dt>False stops 誤停</dt><dd id="rdFalse">0</dd>
+            <dt>Wrong turns 轉錯</dt><dd id="rdWrong">0</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Run log 測試記錄</h3>
+      <div class="log">
+        <table>
+          <thead><tr><th>Run</th><th class="num">OBSTACLE_CM</th><th class="num">Gap to walker 行人</th><th class="num">Gap to box 箱</th><th class="num">False stops 誤停</th><th class="num">Wrong turns 轉錯</th><th>Result 結果</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+        <p class="empty" id="logEmpty">Your runs appear here. Try 10 cm, then 25 cm, then your own value, and compare. <span lang="zh-HK">你嘅測試結果會喺度出現。試 10 cm，再試 25 cm，然後試你自己揀嘅數值，再比較。</span></p>
+      </div>
+      <p class="note">Pass 合格 = no bump, at least 5 cm left at every real obstacle, and no stop for things beside the line. This is a simplified model: the car moves at 13 cm/s, the sensor beam is about 15° each side, and the car stops after two close readings in a row. A real sensor is noisier, so the real car decides. <span lang="zh-HK">呢個係簡化模型，真車先係最後答案。</span></p>
+    </div>
+  </section>
+
+  <section id="view-quiz" role="tabpanel" aria-labelledby="tab-quiz" hidden>
+    <div class="card quiz" id="quiz"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var NS='http://www.w3.org/2000/svg';
+function vis(id,on){var e=$(id);if(on)e.removeAttribute('hidden');else e.setAttribute('hidden','');}
+var NODES={S:[80,150],J1:[160,150],D1:[290,150],D2:[160,186],J2:[160,60],A:[285,60],D3:[40,60],D4:[160,16]};
+var EDGES={S:{E:'J1'},J1:{E:'D1',N:'J2',S:'D2'},J2:{E:'A',W:'D3',N:'D4'}};
+var DIRS=['E','S','W','N'], VEC={E:[1,0],S:[0,1],W:[-1,0],N:[0,-1]};
+var PLACE={S:['Reception','接待處'],D1:['Pharmacy','藥房'],D2:['Exit','出口'],D3:['Toilet','洗手間'],D4:['Lift','升降機'],A:['Room A','A 房']};
+var SIGN={S:[52,150],D1:[290,134],D2:[190,186],D3:[40,44],D4:[190,16],A:[285,44]};
+var SPEED=13, HALF=15*Math.PI/180, FOLLOW=70;
+
+// ---- static drawing
+(function(){
+  var g=$('signs');
+  Object.keys(SIGN).forEach(function(k){
+    var p=SIGN[k], goal=k==='A';
+    var r=document.createElementNS(NS,'rect');
+    r.setAttribute('x',p[0]-21);r.setAttribute('y',p[1]-9);r.setAttribute('width',42);r.setAttribute('height',18);r.setAttribute('rx',4);
+    r.setAttribute('fill',goal?'var(--burst)':'var(--scene-white)');r.setAttribute('stroke','var(--scene-ink)');r.setAttribute('stroke-width',goal?1.4:.9);
+    g.appendChild(r);
+    [[PLACE[k][0],-1,6.4],[PLACE[k][1],6,5.6]].forEach(function(t){
+      var e=document.createElementNS(NS,'text');
+      e.setAttribute('x',p[0]);e.setAttribute('y',p[1]+t[1]);e.setAttribute('text-anchor','middle');e.setAttribute('font-size',t[2]);
+      e.setAttribute('class','svglab');e.setAttribute('fill','var(--scene-ink)');e.textContent=t[0];g.appendChild(e);
+    });
+  });
+  function star(id,n,r1,r2){var pts=[];for(var i=0;i<n*2;i++){var a=Math.PI*i/n,r=i%2?r2:r1;pts.push((Math.cos(a)*r).toFixed(1)+','+(Math.sin(a)*r*0.72).toFixed(1));}$(id).setAttribute('points',pts.join(' '));}
+  star('beepPoly',11,29,20);star('buzzPoly',9,22,15.5);star('bumpPoly',10,23,15);
+})();
+
+var sim, car, walker, obstacles, trail, log=[], runNo=0;
+
+function makeChairs(){
+  var g=$('chairs');g.innerHTML='';
+  obstacles.filter(function(o){return o.type==='chair'}).forEach(function(o){
+    var r=document.createElementNS(NS,'rect');
+    r.setAttribute('x',o.x-4);r.setAttribute('y',o.y-4);r.setAttribute('width',8);r.setAttribute('height',8);r.setAttribute('rx',1.4);
+    r.setAttribute('fill','var(--chair)');r.setAttribute('stroke','var(--scene-ink)');r.setAttribute('stroke-width',.8);g.appendChild(r);
+    var b=document.createElementNS(NS,'rect');
+    b.setAttribute('x',o.x+2.6);b.setAttribute('y',o.y-4);b.setAttribute('width',2);b.setAttribute('height',8);b.setAttribute('rx',.8);
+    b.setAttribute('fill','var(--scene-ink)');g.appendChild(b);
+  });
+  var t=document.createElementNS(NS,'text');
+  t.setAttribute('x',177);t.setAttribute('y',96.5);t.setAttribute('font-size',5);t.setAttribute('class','svglab');t.setAttribute('fill','var(--scene-ink)');
+  t.textContent='chairs 凳';g.appendChild(t);
+}
+
+function reset(keepLog){
+  var thr=sim?sim.thr:10, speed=sim?sim.speed:2;
+  sim={state:'idle',t:0,thr:thr,speed:speed,hits:0,clear:0,acc:0,reading:null,reason:null,falseStops:0,wrongTurns:0,
+       walkerGap:null,boxGap:null,bump:false,beepUntil:0,nextBeep:0,buzzUntil:0,buzzSide:null,bumpUntil:0,stopObj:null,arrived:false,
+       turnT:0,turnFrom:0,turnTo:0,prev:null};
+  car={node:'S',dir:'E',dist:0,x:80,y:150,heading:0};
+  walker={x:150+Math.random()*4,y:150,r:5,mode:'wait',reactAt:null,haltT:0};sim.acc=Math.random()*.1;
+  obstacles=[
+    {type:'walker',r:5,ref:walker},
+    {type:'chair',x:170.5,y:106,r:4,ignored:false},
+    {type:'chair',x:170.5,y:84,r:4,ignored:false},
+    {type:'box',x:222,y:60,r:6,removed:false}
+  ];
+  trail=[];for(var x=10;x<=80;x+=1)trail.push([x,150]);
+  makeChairs();
+  $('boxG').style.opacity=1;
+  $('chooser').hidden=true;
+  setMsg('', 'Ready 準備','Set the stop distance, then press Start. The car follows the black line at 13 cm/s.','設定停車距離，然後撳「開始」。架車會以每秒 13 cm 沿黑線行。');
+  setAct(null);
+  $('thr').disabled=false;$('start').disabled=false;
+  drawCone();render();
+}
+
+function setMsg(kind,h,en,zh){var m=$('msg');m.className='card msg'+(kind?' '+kind:'');$('msgH').textContent=h;$('msgEn').textContent=en;$('msgZh').textContent=zh;}
+var actFn=null;
+function setAct(label,fn){var b=$('act');if(!label){b.hidden=true;actFn=null;return;}b.textContent=label;b.hidden=false;actFn=fn;}
+$('act').addEventListener('click',function(){if(actFn)actFn();});
+
+function front(){var a=car.heading*Math.PI/180;return [car.x+Math.cos(a)*10,car.y+Math.sin(a)*10,Math.cos(a),Math.sin(a)];}
+function pos(o){return o.ref?[o.ref.x,o.ref.y]:[o.x,o.y];}
+function nearest(){
+  var f=front(),best=null;
+  obstacles.forEach(function(o){
+    if(o.ignored||o.removed)return;
+    if(o.type==='walker'&&(walker.mode==='gone'))return;
+    var p=pos(o),vx=p[0]-f[0],vy=p[1]-f[1],along=vx*f[2]+vy*f[3];
+    if(along<=0)return;
+    var d=Math.hypot(vx,vy),lat=Math.abs(vx*f[3]-vy*f[2]);
+    var th=Math.atan2(lat,along),al=Math.asin(Math.min(1,o.r/d));
+    if(th-al>HALF)return;
+    var edge=d-o.r;
+    if(edge>60)return;
+    if(!best||edge<best.d)best={o:o,d:edge};
+  });
+  return best;
+}
+function walkerGap(){return (walker.x-walker.r)-(car.x+10);}
+
+function start(){
+  if(sim.state!=='idle')return;
+  runNo++;sim.state='driving';walker.mode='walking';
+  $('thr').disabled=true;$('start').disabled=true;
+  setMsg('','Driving 行緊','Watch the yellow beam. It shows how far the front sensor looks.','留意黃色光束，佢顯示前方感應器睇到幾遠。');
+}
+
+function stopFor(o){
+  sim.state='stopped';sim.reason=o.type;sim.stopObj=o;sim.hits=0;sim.clear=0;sim.beepUntil=sim.t+1.3;sim.nextBeep=sim.t+2;
+  sim.buzzSide='both';sim.buzzUntil=sim.t+1.0;
+  if(o.type==='chair'){
+    sim.falseStops++;
+    setMsg('warn','False stop 誤停','Nothing is on the line. The beam is wide and it saw a chair at the side.','條線上面冇嘢。感應器個光束闊，睇到側邊張凳。');
+    setAct('Continue 繼續',function(){o.ignored=true;resume();});
+  }else if(o.type==='walker'){
+    if(walker.mode==='walking')walker.reactAt=sim.t+0.4;
+    setMsg('','Stopped for a person 有人行過嚟','Someone is walking toward the car while looking at a phone.','有人一路睇電話一路行埋嚟。');
+    setAct(null);
+  }else if(o.type==='box'){
+    sim.boxGap=Math.max(0,(o.x-o.r)-(car.x+10));
+    setMsg('','Real obstacle 真障礙物','A box is on the line. Gap left: '+sim.boxGap.toFixed(1)+' cm. Tap the box to move it away.','有個箱喺線上面，剩返 '+sim.boxGap.toFixed(1)+' cm。撳個箱移開佢。');
+    setAct('Move the box 移開個箱',removeBox);
+  }
+}
+function removeBox(){
+  var b=obstacles[3];if(b.removed||sim.reason!=='box')return;
+  b.removed=true;$('boxG').style.opacity=.15;resume();
+}
+$('boxG').addEventListener('click',removeBox);
+function resume(){sim.state='driving';sim.reason=null;sim.stopObj=null;sim.hits=0;setAct(null);
+  setMsg('','Driving 行緊','The way is clear again.','前面冇嘢，繼續行。');}
+
+function bump(){
+  if(sim.bump)return;
+  sim.bump=true;sim.walkerGap=0;sim.bumpUntil=sim.t+1.4;walker.mode='halt';walker.haltT=sim.t;
+  if(sim.state==='driving'){sim.state='stopped';sim.reason='walker';sim.beepUntil=sim.t+1.3;sim.nextBeep=sim.t+2;}
+  setMsg('bad','Bump 撞到','The car stopped too late and touched the person.','架車停得太遲，掂到個人。');setAct(null);
+}
+
+function stepWalker(h){
+  var w=walker;
+  if(w.mode==='walking'){
+    w.x-=15*h;
+    if(walkerGap()<=0){bump();return;}
+    if(w.reactAt!=null&&sim.t>=w.reactAt){w.mode='halt';w.haltT=sim.t;sim.walkerGap=Math.max(0,walkerGap());
+      setMsg(sim.walkerGap<5?'warn':'','Stopped for a person 有人行過嚟','Gap left when the person stopped: '+sim.walkerGap.toFixed(1)+' cm.','個人停低嗰陣，同架車相隔 '+sim.walkerGap.toFixed(1)+' cm。');}
+  }else if(w.mode==='halt'){
+    if(sim.t-w.haltT>=1.0)w.mode='stepping';
+  }else if(w.mode==='stepping'){
+    w.y+=22*h;if(w.y>=167){w.y=167;w.mode='aside';}
+  }else if(w.mode==='aside'){
+    w.x-=15*h;if(w.x<18)w.mode='gone';
+  }
+}
+
+function moveCar(h){
+  var v=VEC[car.dir],a=NODES[car.node],nxt=EDGES[car.node][car.dir],b=NODES[nxt];
+  var L=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+  var isJ=!!EDGES[nxt],target=isJ?L:L-14;
+  car.dist=Math.min(target,car.dist+SPEED*h);
+  car.x=a[0]+v[0]*car.dist;car.y=a[1]+v[1]*car.dist;
+  var last=trail[trail.length-1];
+  if(Math.hypot(car.x-last[0],car.y-last[1])>=.5)trail.push([car.x,car.y]);
+  if(car.dist>=target){
+    if(isJ){sim.prev={node:nxt,dir:car.dir,heading:car.heading};car.node=nxt;car.dist=0;sim.state='junction';$('chooser').hidden=false;
+      setMsg('','Junction 路口','Look at the map. Which way is Room A from where the car is facing?','睇地圖：由架車而家面向嘅方向計，A 房喺邊面？');}
+    else if(nxt==='A')finish();
+    else deadEnd(nxt);
+  }
+}
+function choose(rel){
+  if(sim.state!=='junction')return;
+  var i=DIRS.indexOf(car.dir),ni=(i+{L:-1,F:0,R:1}[rel]+4)%4,nd=DIRS[ni];
+  if(!EDGES[car.node][nd])return;
+  $('chooser').hidden=true;car.dir=nd;car.dist=0;
+  if(rel==='F'){sim.state='driving';setMsg('','Driving 行緊','Straight on. No wristband signal.','直行，手帶唔震。');}
+  else{sim.turnFrom=car.heading;sim.turnTo=car.heading+(rel==='L'?-90:90);sim.turnT=0;sim.state='turning';
+    sim.buzzSide=rel;sim.buzzUntil=sim.t+1.2;
+    setMsg('',rel==='L'?'Turning left 轉左':'Turning right 轉右','The '+(rel==='L'?'left':'right')+' wristband vibrates twice.',(rel==='L'?'左':'右')+'手手帶震兩下。');}
+}
+function deadEnd(n){
+  sim.state='deadend';sim.wrongTurns++;
+  setMsg('warn','Wrong room 去錯地方','This is the '+PLACE[n][0]+', not Room A.','呢度係'+PLACE[n][1]+'，唔係 A 房。');
+  setAct('Back to the junction 返回路口',function(){
+    var p=sim.prev,a=NODES[p.node],v=VEC[p.dir];
+    car.node=p.node;car.dir=p.dir;car.dist=0;car.x=a[0];car.y=a[1];car.heading=p.heading;
+    trail=[];for(var d=FOLLOW+10;d>=0;d-=1)trail.push([a[0]-v[0]*d,a[1]-v[1]*d]);
+    sim.state='junction';$('chooser').hidden=false;setAct(null);
+    setMsg('','Junction 路口','Try another way.','試吓另一個方向。');
+  });
+}
+function verdict(r){
+  var out=[];
+  if(r.bump)out.push(['bad','Bump 撞到']);
+  else if(Math.min(r.walkerGap,r.boxGap)<5)out.push(['warn','Too close 太近']);
+  if(r.falseStops>0)out.push(['warn','False stops 誤停']);
+  if(!out.length)out.push(['ok','Pass 合格']);
+  return out;
+}
+function finish(){
+  sim.state='done';sim.arrived=true;sim.beepUntil=sim.t+2.5;
+  var r={n:runNo,thr:sim.thr,walkerGap:sim.walkerGap==null?0:sim.walkerGap,boxGap:sim.boxGap==null?0:sim.boxGap,
+         falseStops:sim.falseStops,wrongTurns:sim.wrongTurns,bump:sim.bump};
+  r.v=verdict(r);log.push(r);renderLog();
+  var pass=r.v[0][0]==='ok';
+  setMsg(pass?'ok':'warn','Arrived at Room A 到達 A 房',
+    pass?'This setting passed every test in the model. Would it pass on the real car?':'Arrived, but look at the result in the run log. What would you change?',
+    pass?'呢個設定喺模型入面全部合格。真車又得唔得？':'到咗，不過睇吓測試記錄嘅結果。你會改咩？');
+  setAct('New run 再試一次',function(){reset();});
+}
+
+function sample(){
+  var det=nearest();
+  sim.reading=det?Math.max(0,det.d+(Math.random()-.5)*1.2):null;
+  var hit=sim.reading!=null&&sim.reading<=sim.thr;
+  if(sim.state==='driving'){
+    if(hit)sim.hits++;else sim.hits=0;
+    if(sim.hits>=2)stopFor(det.o);
+  }else if(sim.state==='stopped'&&sim.reason==='walker'){
+    if(!hit&&(walker.mode==='aside'||walker.mode==='gone')){sim.clear++;if(sim.clear>=2)resume();}else sim.clear=0;
+  }
+}
+function step(h){
+  if(sim.state==='idle')return;
+  sim.t+=h;
+  stepWalker(h);
+  if(sim.state==='turning'){
+    sim.turnT+=h;var k=Math.min(1,sim.turnT/.5),e=k*k*(3-2*k);
+    car.heading=sim.turnFrom+(sim.turnTo-sim.turnFrom)*e;
+    if(k>=1){car.heading=sim.turnTo;sim.state='driving';}
+  }
+  if(sim.state==='driving')moveCar(h);
+  if(sim.state==='stopped'&&sim.t>=sim.nextBeep){sim.beepUntil=sim.t+.9;sim.nextBeep=sim.t+2;}
+  sim.acc+=h;while(sim.acc>=.1){sim.acc-=.1;sample();}
+}
+function advance(T){var n=Math.max(1,Math.ceil(T/.02)),h=T/n;for(var i=0;i<n;i++)step(h);}
+
+// ---- drawing
+function drawCone(){
+  var t=sim.thr,c=Math.cos(HALF)*t,s=Math.sin(HALF)*t;
+  $('cone').setAttribute('d','M10 0L'+(10+c).toFixed(2)+' '+(-s).toFixed(2)+'A'+t+' '+t+' 0 0 1 '+(10+c).toFixed(2)+' '+s.toFixed(2)+'Z');
+  $('thrVal').textContent=t;$('ribbon').textContent='OBSTACLE_CM = '+t;
+}
+function userPose(){
+  var need=FOLLOW,i=trail.length-1,p=trail[i];
+  while(i>0){var q=trail[i-1],d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>=need){var k=need/d;p=[p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k];break;}need-=d;p=q;i--;}
+  var j=Math.min(trail.length-1,i+8),a=trail[j];
+  var ang=Math.atan2(a[1]-p[1],a[0]-p[0])*180/Math.PI;
+  if(Math.hypot(a[0]-p[0],a[1]-p[1])<.5)ang=0;
+  return [p[0],p[1],ang];
+}
+function render(){
+  $('carG').setAttribute('transform','translate('+car.x.toFixed(2)+' '+car.y.toFixed(2)+') rotate('+car.heading.toFixed(1)+')');
+  $('cone').setAttribute('fill',sim.state==='stopped'?'var(--danger)':'var(--burst)');
+  var u=userPose();
+  $('userG').setAttribute('transform','translate('+u[0].toFixed(2)+' '+u[1].toFixed(2)+') rotate('+u[2].toFixed(1)+')');
+  var w=$('walkerG');vis('walkerG',walker.mode!=='gone');
+  w.setAttribute('transform','translate('+walker.x.toFixed(2)+' '+walker.y.toFixed(2)+')');
+  var beep=sim.state!=='idle'&&sim.t<sim.beepUntil;
+  vis('beepB',beep);
+  if(beep){
+    var bx=Math.min(279,Math.max(31,car.x+4)),by=sim.arrived?car.y+30:Math.max(23,car.y-28);
+    $('beepB').setAttribute('transform','translate('+bx.toFixed(1)+' '+by.toFixed(1)+')');
+    $('beepTxt').textContent=sim.arrived?'到達!':(sim.reason==='chair'?'嗶嗶?!':'嗶嗶!');
+    $('beepEn').textContent=sim.arrived?'ARRIVED!':(sim.reason==='chair'?'BEEP?!':'BEEP!');
+  }
+  var buzz=sim.state!=='idle'&&sim.t<sim.buzzUntil;
+  vis('buzzB',buzz);
+  $('bandL').setAttribute('fill',buzz&&sim.buzzSide!=='R'?'var(--danger)':'var(--scene-ink)');
+  $('bandR').setAttribute('fill',buzz&&sim.buzzSide!=='L'?'var(--danger)':'var(--scene-ink)');
+  if(buzz){
+    var a=u[2]*Math.PI/180,side=sim.buzzSide==='R'?1:-1,off=sim.buzzSide==='both'?0:side*23,back=sim.buzzSide==='both'?-22:0;
+    var zx=u[0]+Math.cos(a)*back-Math.sin(a)*off,zy=u[1]+Math.sin(a)*back+Math.cos(a)*off;
+    if(sim.buzzSide==='both'){zx=u[0]+6;zy=u[1]>42?u[1]-24:u[1]+24;}
+    $('buzzB').setAttribute('transform','translate('+Math.min(286,Math.max(24,zx)).toFixed(1)+' '+Math.min(178,Math.max(18,zy)).toFixed(1)+')');
+    $('buzzTxt').textContent=sim.buzzSide==='L'?'左 震震':sim.buzzSide==='R'?'右 震震':'震震';
+    $('buzzEn').textContent=sim.buzzSide==='L'?'LEFT BUZZ':sim.buzzSide==='R'?'RIGHT BUZZ':'BUZZ';
+  }
+  var bp=sim.state!=='idle'&&sim.t<sim.bumpUntil;vis('bumpB',bp);
+  if(bp)$('bumpB').setAttribute('transform','translate('+Math.min(285,car.x+20).toFixed(1)+' '+Math.max(19,car.y-6).toFixed(1)+')');
+  $('rdSensor').textContent=sim.reading==null?'clear 冇嘢':sim.reading.toFixed(0)+' cm';
+  $('rdFalse').textContent=sim.falseStops;$('rdWrong').textContent=sim.wrongTurns;
+}
+function renderLog(){
+  var tb=$('logBody');tb.innerHTML='';$('logEmpty').hidden=log.length>0;
+  log.forEach(function(r){
+    var tr=document.createElement('tr');
+    function td(t,num){var c=document.createElement('td');if(num)c.className='num';c.textContent=t;tr.appendChild(c);return c;}
+    td(r.n);td(r.thr+' cm',1);td(r.bump?'0 cm':r.walkerGap.toFixed(1)+' cm',1);td(r.boxGap.toFixed(1)+' cm',1);td(r.falseStops,1);td(r.wrongTurns,1);
+    var c=td('');r.v.forEach(function(v){var s=document.createElement('span');s.className='chip '+v[0];s.textContent=v[1];c.appendChild(s);});
+    tb.appendChild(tr);
+  });
+}
+
+// ---- controls
+$('thr').addEventListener('input',function(){sim.thr=+this.value;drawCone();});
+$('start').addEventListener('click',start);
+$('reset').addEventListener('click',function(){reset();});
+$('dirL').addEventListener('click',function(){choose('L')});
+$('dirF').addEventListener('click',function(){choose('F')});
+$('dirR').addEventListener('click',function(){choose('R')});
+Array.prototype.forEach.call(document.querySelectorAll('.seg button'),function(b){
+  b.addEventListener('click',function(){sim.speed=+b.dataset.speed;
+    Array.prototype.forEach.call(document.querySelectorAll('.seg button'),function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});});
+});
+function showTab(which){
+  var simOn=which==='sim';
+  $('tab-sim').setAttribute('aria-selected',simOn?'true':'false');$('tab-quiz').setAttribute('aria-selected',simOn?'false':'true');
+  $('view-sim').hidden=!simOn;$('view-quiz').hidden=simOn;
+}
+$('tab-sim').addEventListener('click',function(){showTab('sim')});
+$('tab-quiz').addEventListener('click',function(){showTab('quiz')});
+
+// ---- scenario questions
+var QS=[
+ {q:'OBSTACLE_CM is 25. The car keeps stopping in a narrow ward, but nothing is on the line. What is the most likely reason?',
+  zh:'OBSTACLE_CM 設做 25。架車喺窄病房成日停，但條線上面乜都冇。最可能係咩原因？',
+  o:[['The battery is low','電池唔夠電'],['The sensor beam is wide, so it sees furniture at the side','感應器光束闊，睇到側邊嘅傢俬'],['The black line is broken','黑線斷咗'],['Bluetooth is disconnected','藍牙斷咗線']],a:1,
+  why:'The program had no error. The value was too big for a small room, so the beam reached chairs beside the path.',whyZh:'程式冇錯。數值喺細房入面太大，光束照到路邊嘅凳。'},
+ {q:'The Serial Monitor shows an echo time of 1,166 µs. Sound travels at about 343 m/s. How far away is the obstacle?',
+  zh:'序列監視器顯示回聲時間 1,166 µs。聲速約每秒 343 m。障礙物有幾遠？',
+  o:[['40 cm','40 cm'],['20 cm','20 cm'],['10 cm','10 cm'],['2 cm','2 cm']],a:1,
+  why:'0.001166 s × 343 m/s = 0.40 m there and back. Half of that is 0.20 m = 20 cm.',whyZh:'0.001166 秒 × 343 = 0.40 米係嚟回嘅路程，除 2 就係 20 cm。'},
+ {q:'An AI wrote: cm = t * 0.0343; The ruler says 20 cm but the screen says 40 cm. What did the AI get wrong?',
+  zh:'AI 寫咗 cm = t * 0.0343; 把尺量到 20 cm，但螢幕顯示 40 cm。AI 錯咗邊度？',
+  o:[['It used the wrong pin','用錯針腳'],['It forgot to divide by 2','唔記得除 2'],['The ruler is broken','把尺壞咗'],['The buzzer is too loud','蜂鳴器太大聲']],a:1,
+  why:'The echo time covers the trip there and back, so the distance is half. A ruler check catches this in 10 seconds.',whyZh:'回聲時間包括去同返，所以距離要除 2。用尺對一對，十秒就捉到呢個錯。'},
+ {q:'The car moves at 13 cm/s. A person needs about 1 second to react to the wristband. How far does the car move in that time?',
+  zh:'架車每秒行 13 cm。用家感覺到手帶震動後大約要 1 秒先反應到。呢段時間架車行咗幾遠？',
+  o:[['1.3 cm','1.3 cm'],['13 cm','13 cm'],['26 cm','26 cm'],['130 cm','130 cm']],a:1,
+  why:'distance = speed × time = 13 cm/s × 1 s = 13 cm.',whyZh:'距離 = 速率 × 時間 = 13 × 1 = 13 cm。'},
+ {q:'A group says: "Set 40 cm. Bigger is always safer." What is the problem with this idea?',
+  zh:'有一組話：「設 40 cm 啦，越大越安全。」呢個諗法有咩問題？',
+  o:[['The sensor cannot measure 40 cm','感應器量唔到 40 cm'],['The car will stop for walls and furniture again and again, so the user stops trusting it','架車會不停因為牆同傢俬停低，用家唔再信佢'],['The car will move faster','架車會行快咗'],['Nothing, 40 cm is the best','冇問題，40 cm 最好']],a:1,
+  why:'A warning that is wrong most of the time gets ignored. Safe means early enough and not too often.',whyZh:'成日錯嘅提示，用家會當聽唔到。安全係指夠早，同時唔會太頻密。'},
+ {q:'The car is facing the top of the map (north). Room A is on the right side of the map. Which wristband should vibrate?',
+  zh:'架車面向地圖上方（北）。A 房喺地圖右邊。邊隻手帶應該震？',
+  o:[['Left wristband','左手手帶'],['Right wristband','右手手帶'],['Both wristbands','兩隻一齊'],['No wristband','唔使震']],a:1,
+  why:'Left and right are from the car\'s point of view. Facing north, east is on the right.',whyZh:'左右係以架車面向嘅方向計。面向北，東邊就喺右手邊。'}
+];
+var qi=0,qres=[];
+function renderQuiz(){
+  var box=$('quiz');box.innerHTML='';
+  if(qi>=QS.length){
+    var sc=qres.filter(Boolean).length;
+    box.innerHTML='<div class="qhead"><h3>Your score 你嘅分數</h3><div class="dots">'+qres.map(function(r){return '<i class="'+(r?'r':'w')+'"></i>'}).join('')+'</div></div>'+
+      '<p class="big">'+sc+' <small>/ '+QS.length+'</small></p><p class="qzh">Tell your group which question changed your mind. 同組員講吓邊一題改變咗你嘅諗法。</p>';
+    var b=document.createElement('button');b.className='btn go';b.type='button';b.textContent='Try again 再做一次';b.addEventListener('click',function(){qi=0;qres=[];renderQuiz();});box.appendChild(b);
+    return;
+  }
+  var Q=QS[qi];
+  var head=document.createElement('div');head.className='qhead';
+  head.innerHTML='<span class="label">Question '+(qi+1)+' of '+QS.length+' · 第 '+(qi+1)+' 題</span><div class="dots">'+QS.map(function(_,k){return '<i class="'+(k<qres.length?(qres[k]?'r':'w'):(k===qi?'cur':''))+'"></i>'}).join('')+'</div>';
+  box.appendChild(head);
+  var p=document.createElement('p');p.className='qtext';p.textContent=Q.q;box.appendChild(p);
+  var z=document.createElement('p');z.className='qzh';z.textContent=Q.zh;box.appendChild(z);
+  var opts=document.createElement('div');opts.className='opts';box.appendChild(opts);
+  var fb=document.createElement('div');fb.className='card msg';fb.hidden=true;box.appendChild(fb);
+  var order=Q.o.map(function(_,k){return k});
+  for(var oi=order.length-1;oi>0;oi--){var oj=Math.floor(Math.random()*(oi+1));var ot=order[oi];order[oi]=order[oj];order[oj]=ot;}
+  order.forEach(function(k){
+    var o=Q.o[k];
+    var b=document.createElement('button');b.className='opt';b.type='button';b.id='opt'+k;b.setAttribute('data-k',k);
+    b.appendChild(document.createTextNode(o[0]));var s=document.createElement('span');s.textContent=o[1];b.appendChild(s);
+    b.addEventListener('click',function(){
+      var ok=k===Q.a;qres.push(ok);
+      Array.prototype.forEach.call(opts.children,function(c){c.disabled=true;var ck=+c.getAttribute('data-k');if(ck===Q.a)c.classList.add('right');else if(ck===k)c.classList.add('wrong');});
+      fb.className='card msg '+(ok?'ok':'bad');fb.hidden=false;
+      fb.innerHTML='<h2>'+(ok?'Correct 啱':'Not quite 唔係')+'</h2><p></p><p class="zh"></p>';
+      fb.children[1].textContent=Q.why;fb.children[2].textContent=Q.whyZh;
+      var n=document.createElement('button');n.className='btn go';n.type='button';n.id='qnext';n.textContent=qi===QS.length-1?'See score 睇分數':'Next 下一題';
+      n.addEventListener('click',function(){qi++;renderQuiz();});fb.appendChild(n);
+    });
+    opts.appendChild(b);
+  });
+}
+
+// ---- loop
+var lastTs=null;
+function frame(ts){
+  if(lastTs==null)lastTs=ts;
+  var dt=Math.min(.05,(ts-lastTs)/1000);lastTs=ts;
+  advance(dt*sim.speed);render();
+  requestAnimationFrame(frame);
+}
+reset();renderLog();renderQuiz();
+window.__sim={get s(){return sim},get car(){return car},get walker(){return walker},advance:function(T){advance(T);render();},start:start,choose:choose,reset:reset,
+  setThr:function(v){sim.thr=v;$('thr').value=v;drawCone();},act:function(){if(actFn)actFn();},removeBox:removeBox,get log(){return log},showTab:showTab};
+requestAnimationFrame(frame);
+})();
+</script>
+
+</html>
